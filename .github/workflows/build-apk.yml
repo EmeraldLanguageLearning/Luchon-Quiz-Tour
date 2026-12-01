@@ -12,7 +12,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - name: Use the site's pages as the app content
-        run: cp index.html app/src/main/assets/
+        run: cp index.html one-team.html app/src/main/assets/
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:

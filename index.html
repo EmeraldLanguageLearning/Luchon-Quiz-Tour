@@ -286,7 +286,8 @@ const PHOTOS = {
 };
 
 /* ---- Each team's legs, in walking order. Aneto gets the odd boxes, Maladeta the even boxes. ---- */
-const TEAMS = {
+const SOLO = false;   // true = one team does every clue
+const TEAMS2 = {
   A:{name:'Team Aneto', short:'Aneto', odd:true, legs:[
     {place:'office', label:'Office', here:"You're already here! Your first clue is at the Tourist Office, where the hunt begins.", qs:[1]},
     {place:'allees', label:'Allées', riddle:"I'm long, straight and lined with trees. A baron had me cut across open fields so that rich visitors could walk to their baths in style. Today I'm full of shops and cafés.", hint:'You may already be standing on me!', qs:[3,5], photo:'pose'},
@@ -304,6 +305,21 @@ const TEAMS = {
     {place:'summit', label:'Summit', riddle:'Get off at the top station. Find a spot with a 360° view of the valley and the peaks.', hint:'Turn all the way round: what do you see on each side?', qs:[24], photo:'view', up:true}
   ]}
 };
+
+/* ---- One-team version: one loop through every place, all 24 clues ---- */
+const SOLO_TEAM = {name:'Your team', short:'Team', all:true, legs:[
+    {place:'office', label:'Office', here:"You're already here! Your first clue is at the Tourist Office, where the hunt begins.", qs:[1]},
+    {place:'centre', label:'Centre', riddle:"Walk a little way up the avenue into the busy heart of town, where the shops, cafés and market are. You need a real local for this clue!", hint:'Ask someone who looks like they live here, not a tourist.', qs:[16], photo:'local'},
+    {place:'casino', label:'Casino', riddle:'Place your bets! Find a Belle Époque palace of brick and white stone where rich visitors came to gamble, dance and watch plays. Its park looks straight towards the mountains.', hint:'From the town centre, head south-east towards the river.', qs:[2,4,6,8], photo:'oldnew'},
+    {place:'julia', label:'Villa', riddle:'Walk around the edge of the park and look for a family holiday house built in 1880, with a wooden balcony. A young poet spent his summers here.', hint:'Look for a boulevard named after a writer.', qs:[10,12], photo:'balcony'},
+    {place:'bust', label:'Bust', riddle:'Follow the boulevard to the bottom of the park, near the river. A famous writer has lost his body there: only his head and shoulders are left, high on a stone base. He has been watching Luchon for over a hundred years.', hint:'Look near the bridge over the river.', qs:[14]},
+    {place:'quinconces', label:'Quinconces', riddle:'Head west along the road towards the spa. In front of the baths, trees stand in rows like the five dots on a dice. Find the bandstand, then look a little lower down for a singing fountain.', hint:'"Quinconce" is the French name of this tree pattern.', qs:[13,15]},
+    {place:'thermes', label:'Thermes', riddle:'Look across the park: behind a long row of columns, warm water has been looking after visitors since Roman times.', hint:'A long, grand building facing the park, at the end of the big avenue.', qs:[7,9,11], photo:'steam'},
+    {place:'allees', label:'Allées', riddle:"Now walk back towards town along me. I'm long, straight and lined with trees. A baron had me cut across open fields so that rich visitors could walk to their baths in style.", hint:'You started the hunt at my other end!', qs:[3,5], photo:'pose'},
+    {place:'gondola', label:'Gondola', riddle:'Your town mission is over. Find the station where cabins leave the valley floor and climb towards the snow.', hint:'Be there at the time your trainer gave you.', qs:[17,18,20,22,23], photo:'egg', ride:true},
+    {place:'summit', label:'Summit', riddle:'Get off at the top station. Walk to the grand old hotel and look out over the mountains, all the way round.', hint:'The building looks like a palace above the clouds.', qs:[19,21,24], photo:'view', up:true}
+]};
+const TEAMS = SOLO ? {S:SOLO_TEAM} : TEAMS2;
 
 /* ---- Live scores: each device posts its own total; the other team's total is read back.
    Only the team name and the points are sent – never answers, letters or names. ---- */
@@ -344,20 +360,21 @@ const ICONS = {
 };
 
 /* ---- State (kept on this device only) ---- */
-const KEY='luchon-two-teams';
+const KEY=SOLO?'luchon-one-team':'luchon-two-teams';
 const blank=()=>({team:null,tried:{},done:{},hints:{},revealed:{},destRevealed:{},other:{},notes:'',bonus:'',ask:false,pitch:false,first:false,late:0,otherScore:null});
 let state=blank();
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s) state=Object.assign(state,s);}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 const urlTeam=(location.search.match(/[?&]team=([AM])/)||[])[1];
 if(urlTeam && !state.team){state.team=urlTeam; save();}
+if(SOLO && state.team!=='S'){state.team='S'; save();}
 const photos={}; // in-memory only
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TEAM=TEAMS[state.team]||null;
-const OTHER=TEAM?TEAMS[state.team==='A'?'M':'A']:null;
+const OTHER=TEAM&&!SOLO?TEAMS[state.team==='A'?'M':'A']:null;
 const LEGS=TEAM?TEAM.legs:[];
-const mine=n=>TEAM&&((n%2===1)===TEAM.odd);
+const mine=n=>!!TEAM&&(SOLO||((n%2===1)===TEAM.odd));
 const MYQ=Object.keys(QS).map(Number).filter(mine).sort((a,b)=>a-b);
 const tried=n=>state.tried[n]||[];
 const solved=n=>tried(n).indexOf(QS[n].ok)>=0;
@@ -368,7 +385,7 @@ const MISSION_PHOTOS=Object.keys(PHOTOS).filter(id=>!(id in photoAt));
 
 function totals(){
   const q=MYQ.reduce((s,n)=>s+qPts(n),0), ph=Object.keys(PHOTOS).filter(id=>state.done[id]).length*5;
-  const ask=state.ask?10:0, pitch=state.pitch?10:0, first=state.first?10:0, late=-5*(state.late||0);
+  const ask=state.ask?10:0, pitch=state.pitch?10:0, first=(!SOLO&&state.first)?10:0, late=-5*(state.late||0);
   return {q,ph,ask,pitch,first,late,total:q+ph+ask+pitch+first+late};
 }
 
@@ -434,8 +451,8 @@ function photoCard(id,kicker){
 }
 function routeCard(k){
   const L=LEGS[k], nx=LEGS[k+1];
-  if(!nx) return `<div class="card"><div class="badge">${ICONS.key}</div><div class="kicker">Finish</div><h3>Find the other team!</h3>
-    <p>You have all your letters. Meet ${esc(OTHER.name)}, then open the Code tab and put your letters together.</p>
+  if(!nx) return `<div class="card"><div class="badge">${ICONS.key}</div><div class="kicker">Finish</div><h3>${SOLO?'Read your sentence!':'Find the other team!'}</h3>
+    <p>${SOLO?'You have all your letters. Open the Code tab and read your secret sentence.':`You have all your letters. Meet ${esc(OTHER.name)}, then open the Code tab and put your letters together.`}</p>
     <div class="challenge-actions"><button class="btn" data-go="code">Open the Code tab</button></div></div>`;
   if(L.ride) return `<div class="card"><div class="badge">${ICONS.gondola}</div><div class="kicker">Next</div><h3>Ride up to Superbagnères</h3>
     <p>Time the ride for your trainer! Your next clues are at the top.</p></div>`;
@@ -464,33 +481,34 @@ function legPanel(L,k){
 function startPanel(){
   const head=`<div class="splash"><img class="sq" src="${SQ_LOGO}" alt="Emerald Language Learning" width="251" height="257">
     <h1 class="section">Luchon Discovery Treasure Hunt</h1>
-    <p class="intro">Welcome to Luchon, the spa town that the Belle Époque gave a royal nickname. Discover the town, ride up the mountain and uncover a <b>secret sentence</b> about Luchon. Two teams, two routes – and neither team can read the sentence alone.</p></div>`;
+    <p class="intro">Welcome to Luchon, the spa town that the Belle Époque gave a royal nickname. Discover the town, ride up the mountain and uncover a <b>secret sentence</b> about Luchon. ${SOLO?'Every clue gives you one letter: find all 24 and read the sentence at the top of the mountain.':'Two teams, two routes – and neither team can read the sentence alone.'}</p></div>`;
   if(!TEAM) return head+`<div class="teams">${Object.keys(TEAMS).map(k=>`<div class="card"><div class="badge"><b>${k}</b></div><div class="kicker">Choose your team</div><h3>${TEAMS[k].name}</h3>
       <p>${TEAMS[k].legs.filter(l=>!l.ride&&!l.up).map(l=>PLACES[l.place].name).join(' → ')} → gondola</p>
       <div class="challenge-actions"><button class="btn big" data-team="${k}">We are ${TEAMS[k].name}</button></div></div>`).join('')}</div>
-    <p style="text-align:center" class="mapnote">Each team uses its own phone or tablet. Pick the right team: each one has different clues.</p>`;
+    <p style="text-align:center" class="mapnote">Each team uses its own phone or tablet. Pick the right team: each one has different clues.</p>
+    <div style="text-align:center"><a class="btn outline" href="one-team.html">Only one team? Open the one-team version</a></div>`;
   const route=LEGS.map(l=>PLACES[l.place].name).join(' → ');
   return head+`
   <div class="card"><div class="badge">${ICONS.team}</div><div class="kicker">You are playing as</div><h3>${esc(TEAM.name)}</h3>
-    <p>Your route: ${esc(route)}.<br>You hold the <b>${TEAM.odd?'odd':'even'}</b> boxes of the secret sentence. ${esc(OTHER.name)} has the rest.</p>
-    <div class="challenge-actions"><button class="btn outline" id="switchTeam">Wrong team? Switch</button></div></div>
+    <p>Your route: ${esc(route)}.<br>${SOLO?'You will find <b>all 24 letters</b> of the secret sentence.':`You hold the <b>${TEAM.odd?'odd':'even'}</b> boxes of the secret sentence. ${esc(OTHER.name)} has the rest.`}</p>
+    ${SOLO?'<p>Share the jobs: a reader, a navigator, a photographer, a note-taker and a timekeeper. Swap jobs at every place!</p>':'<div class="challenge-actions"><button class="btn outline" id="switchTeam">Wrong team? Switch</button></div>'}</div>
   <div class="howto">
     <div class="card"><div class="badge">${ICONS.walk}</div><h3>Find the place</h3><p>Read the riddle and walk there together.</p></div>
     <div class="card"><div class="badge">${ICONS.q}</div><h3>Pick a letter</h3><p>Each clue has three answers with a code letter. Tap the right one: the app tells you if it's right.</p></div>
     <div class="card"><div class="badge">${ICONS.cam}</div><h3>Photos &amp; missions</h3><p>Photo challenges and speaking missions earn bonus points, not letters.</p></div>
-    <div class="card"><div class="badge">${ICONS.key}</div><h3>Join forces</h3><p>At the top, swap letters with the other team and read the sentence aloud.</p></div>
+    <div class="card"><div class="badge">${ICONS.key}</div><h3>${SOLO?'Read the sentence':'Join forces'}</h3><p>${SOLO?'At the top, your letters reveal the secret sentence. Read it aloud together!':'At the top, swap letters with the other team and read the sentence aloud.'}</p></div>
   </div>
   <div class="card"><div class="badge">${ICONS.star}</div><div class="kicker">Rules</div><h3>Read these together</h3>
     <ol class="rules">
-      <li>Stay together as a team of three at all times.</li>
+      <li>Stay together as a team ${SOLO?'':'of three '}at all times.</li>
       <li>Speak English to each other all day. The only exception is "Ask a local": ask in French, report back in English.</li>
       <li>Photo challenges earn points but no letters. Always ask before photographing anyone, and stay on public ground near private houses.</li>
       <li>Don't search online for the answers. Look around you, read the signs and panels, or ask someone.</li>
-      <li>Meet at the gondola station at the time your trainer gives you. Late teams lose 5 points per 5 minutes.</li>
+      <li>${SOLO?'Be':'Meet'} at the gondola station at the time your trainer gives you. Late teams lose 5 points per 5 minutes.</li>
     </ol>
-    <p class="mapnote">Points: 2 per letter right first time (1 on the second try) · 5 per photo challenge · 10 for "Ask a local" · 10 for the tour guide pitch · 10 for the first team to say the full sentence aloud.</p></div>
+    <p class="mapnote">Points: 2 per letter right first time (1 on the second try) · 5 per photo challenge · 10 for "Ask a local" · 10 for the tour guide pitch${SOLO?'':' · 10 for the first team to say the full sentence aloud'}.</p></div>
   <div class="card"><div class="badge">${ICONS.route}</div><div class="kicker">Meeting point</div><h3>Luchon Tourist Office</h3>
-    <p>Both teams start at the Tourist Office, 18 allées d'Étigny. Pick up a town map there.</p>${coordLink(PLACES[START].c,'Tourist Office')}
+    <p>${SOLO?'You start':'Both teams start'} at the Tourist Office, 18 allées d'Étigny. Pick up a town map there.</p>${coordLink(PLACES[START].c,'Tourist Office')}
     <div class="challenge-actions"><a class="btn outline" href="${dirUrl(PLACES[START].c)}" target="_blank" rel="noopener">Directions to the start</a></div>
     <div class="mapwrap" id="map-start"></div>
     <p class="mapnote">Places you have finished turn green. Tap any dot to open it in Google Maps.</p></div>
@@ -500,7 +518,7 @@ function missionsPanel(){
   return `<h2 class="section">Missions</h2>
   <p style="text-align:center">Do these any time during the day. At the finale, show your photos and explain each one in English, in 2 or 3 sentences.</p>
   <div class="card"><div class="badge">${ICONS.speech}</div><div class="kicker">Mission · 10 points</div><h3>Ask a local</h3>
-    <p>Ask two people, in French: <i>"Qu'est-ce que vous aimez le plus à Luchon ?"</i> (What do you love most about Luchon?). Note their answers, then report them to the other team in English. Summarise – don't translate word for word.</p>
+    <p>Ask two people, in French: <i>"Qu'est-ce que vous aimez le plus à Luchon ?"</i> (What do you love most about Luchon?). Note their answers, then report them ${SOLO?'to your trainer':'to the other team'} in English. Summarise – don't translate word for word.</p>
     <textarea class="notes" id="notes" placeholder="Your notes (in English)…">${esc(state.notes||'')}</textarea>
     <div class="challenge-actions"><button class="btn outline ${state.ask?'on':''}" id="askDone">${state.ask?'✓ Mission done':'Mark as done'}</button></div></div>
   ${MISSION_PHOTOS.map(id=>photoCard(id,'Photo challenge')).join('')}
@@ -509,14 +527,14 @@ function missionsPanel(){
 }
 function codePanel(){
   return `<h2 class="section">The secret sentence</h2>
-  <div class="card"><div class="badge">${ICONS.key}</div><div class="kicker" id="letterCount"></div><h3>Put your letters together</h3>
-    <p>Your letters are in the green boxes. Ask ${esc(OTHER.name)} for theirs and type them into the empty boxes.</p>
+  <div class="card"><div class="badge">${ICONS.key}</div><div class="kicker" id="letterCount"></div><h3>${SOLO?'Your secret sentence':'Put your letters together'}</h3>
+    <p>${SOLO?'Each letter appears in its box as soon as you find it.':`Your letters are in the green boxes. Ask ${esc(OTHER.name)} for theirs and type them into the empty boxes.`}</p>
     <div id="gridWrap"></div><div class="feedback" id="gridFb"></div><div id="bonusWrap"></div></div>
-  <div class="card"><div class="badge">${ICONS.trophy}</div><div class="kicker">Live scores</div><h3>Scoreboard</h3>
+  <div class="card"><div class="badge">${ICONS.trophy}</div><div class="kicker">${SOLO?'Your points':'Live scores'}</div><h3>Scoreboard</h3>
     <div class="scoreboard" id="scoreboard"></div><div class="breakdown" id="breakdown"></div>
     <details class="trainer"><summary>Trainer only: finale points</summary>
       <div class="row"><button class="btn outline ${state.pitch?'on':''}" id="pitchBtn">${state.pitch?'✓':'+10'} Tour guide pitch</button>
-        <button class="btn outline ${state.first?'on':''}" id="firstBtn">${state.first?'✓':'+10'} First to say the sentence</button></div>
+        ${SOLO?'':`<button class="btn outline ${state.first?'on':''}" id="firstBtn">${state.first?'✓':'+10'} First to say the sentence</button>`}</div>
       <div class="row"><span>Late penalty:</span><button class="btn outline" id="lateMinus">−</button><b id="lateVal">${state.late||0}</b><span>× 5 min</span><button class="btn outline" id="latePlus">+</button></div>
     </details></div>
   <div class="card"><div class="badge">${ICONS.route}</div><h3>Your route</h3><div class="mapwrap" id="map-code"></div></div>
@@ -556,10 +574,10 @@ function go(id){
 
 function refreshStatus(){
   const pill=document.getElementById('progressPill');
-  if(!TEAM){pill.innerHTML='Two-team version';return;}
+  if(!TEAM){pill.innerHTML=SOLO?'One-team version':'Two-team version';return;}
   LEGS.forEach((l,k)=>document.getElementById('tab-l'+k).classList.toggle('done',legDone(k)));
   const o=state.otherScore, me=totals().total;
-  pill.innerHTML=`<span class="teamtag">${esc(TEAM.short)}</span> <b>${me}</b>&nbsp;pts<br>${esc(OTHER.short)} <b>${o?o.p:'–'}</b>&nbsp;pts`;
+  pill.innerHTML=SOLO?`<b>${me}</b>&nbsp;pts`:`<span class="teamtag">${esc(TEAM.short)}</span> <b>${me}</b>&nbsp;pts<br>${esc(OTHER.short)} <b>${o?o.p:'–'}</b>&nbsp;pts`;
 }
 
 /* ---- Code grid ---- */
@@ -588,9 +606,10 @@ function renderGrid(){
 function renderScores(){
   const t=totals(), o=state.otherScore;
   const ago=o?Math.max(0,Math.round((Date.now()-o.ts)/60000)):null;
-  document.getElementById('scoreboard').innerHTML=`<div class="me">${esc(TEAM.short)}<b>${t.total}</b><small>this device</small></div>
+  const MAX=MYQ.length*2+Object.keys(PHOTOS).length*5+20;
+  document.getElementById('scoreboard').innerHTML=SOLO?`<div class="me" style="grid-column:1/-1">Your team<b>${t.total}</b><small>out of ${MAX} points</small></div>`:`<div class="me">${esc(TEAM.short)}<b>${t.total}</b><small>this device</small></div>
     <div>${esc(OTHER.short)}<b>${o?o.p:'–'}</b><small>${o?(ago<1?'updated just now':'updated '+ago+' min ago'):'waiting for their score…'}</small></div>`;
-  const rows=[['Letters ('+MYQ.filter(solved).length+'/'+MYQ.length+')',t.q],['Photo challenges',t.ph],['Ask a local',t.ask],['Tour guide pitch',t.pitch],['First to the sentence',t.first],['Late penalty',t.late],['Total',t.total]];
+  const rows=[['Letters ('+MYQ.filter(solved).length+'/'+MYQ.length+')',t.q],['Photo challenges',t.ph],['Ask a local',t.ask],['Tour guide pitch',t.pitch]].concat(SOLO?[]:[['First to the sentence',t.first]]).concat([['Late penalty',t.late],['Total',t.total]]);
   document.getElementById('breakdown').innerHTML=rows.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
 }
 function renderCode(){
@@ -603,11 +622,11 @@ function renderCode(){
 /* ---- Live score sync (team name + points only) ---- */
 let pushT=null;
 function pushScore(){
-  if(!TEAM||!window.fetch) return; clearTimeout(pushT);
+  if(SOLO||!TEAM||!window.fetch) return; clearTimeout(pushT);
   pushT=setTimeout(()=>{try{fetch(SYNC_URL+TOPIC,{method:'POST',body:JSON.stringify({app:'luchon',t:state.team,p:totals().total,ts:Date.now()})}).catch(()=>{});}catch(e){}},1200);
 }
 function pullScore(){
-  if(!TEAM||!window.fetch) return;
+  if(SOLO||!TEAM||!window.fetch) return;
   try{fetch(SYNC_URL+TOPIC+'/json?poll=1&since=12h').then(r=>r.ok?r.text():'').then(txt=>{
     let best=null;
     txt.split('\n').forEach(l=>{if(!l.trim())return; try{const m=JSON.parse(l); if(m.event&&m.event!=='message')return;
